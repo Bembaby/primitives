@@ -135,6 +135,125 @@ function getInputValues(inputs: HTMLInputElement[]) {
   return inputs.map((input) => input.value).join(',');
 }
 
+describe('given a OneTimePasswordField with a value', () => {
+  let user: UserEvent;
+
+  afterEach(cleanup);
+
+  beforeEach(() => {
+    user = userEvent.setup();
+  });
+
+  it('should keep the value when the pasted text has no valid characters', async () => {
+    const onValueChange = vi.fn();
+    render(
+      <OneTimePasswordField.Root defaultValue="12" onValueChange={onValueChange}>
+        <OneTimePasswordField.Input />
+        <OneTimePasswordField.Input />
+        <OneTimePasswordField.Input />
+        <OneTimePasswordField.HiddenInput name="code" />
+      </OneTimePasswordField.Root>,
+    );
+
+    const inputs = screen.getAllByRole<HTMLInputElement>('textbox', { hidden: false });
+    await user.click(inputs[2]!);
+    await act(async () => await user.paste('abc'));
+    expect(getInputValues(inputs)).toBe('1,2,');
+    expect(document.activeElement).toBe(inputs[2]);
+    expect(onValueChange).not.toHaveBeenCalled();
+  });
+
+  it('should not paste when read-only', async () => {
+    const onValueChange = vi.fn();
+    render(
+      <OneTimePasswordField.Root readOnly defaultValue="123" onValueChange={onValueChange}>
+        <OneTimePasswordField.Input />
+        <OneTimePasswordField.Input />
+        <OneTimePasswordField.Input />
+        <OneTimePasswordField.HiddenInput name="code" />
+      </OneTimePasswordField.Root>,
+    );
+
+    const inputs = screen.getAllByRole<HTMLInputElement>('textbox', { hidden: false });
+    await user.click(inputs[0]!);
+    await act(async () => await user.paste('456'));
+    expect(getInputValues(inputs)).toBe('1,2,3');
+    expect(onValueChange).not.toHaveBeenCalled();
+  });
+
+  it('should not clear the value with the keyboard when read-only', async () => {
+    const onValueChange = vi.fn();
+    render(
+      <OneTimePasswordField.Root readOnly defaultValue="12" onValueChange={onValueChange}>
+        <OneTimePasswordField.Input />
+        <OneTimePasswordField.Input />
+        <OneTimePasswordField.Input />
+        <OneTimePasswordField.HiddenInput name="code" />
+      </OneTimePasswordField.Root>,
+    );
+
+    const inputs = screen.getAllByRole<HTMLInputElement>('textbox', { hidden: false });
+    await user.click(inputs[2]!);
+    await user.keyboard('{Control>}{Backspace}{/Control}');
+    expect(getInputValues(inputs)).toBe('1,2,');
+    expect(onValueChange).not.toHaveBeenCalled();
+  });
+
+  it('should clear a read-only field when its form is reset', () => {
+    render(
+      <form data-testid="form">
+        <OneTimePasswordField.Root readOnly defaultValue="12">
+          <OneTimePasswordField.Input />
+          <OneTimePasswordField.Input />
+          <OneTimePasswordField.HiddenInput name="code" />
+        </OneTimePasswordField.Root>
+      </form>,
+    );
+
+    fireEvent.reset(screen.getByTestId('form'));
+    const inputs = screen.getAllByRole<HTMLInputElement>('textbox', { hidden: false });
+    expect(getInputValues(inputs)).toBe(',');
+  });
+
+  it('should not block keyboard shortcuts for the character in the input', async () => {
+    render(
+      <OneTimePasswordField.Root validationType="alphanumeric" defaultValue="vc">
+        <OneTimePasswordField.Input />
+        <OneTimePasswordField.Input />
+        <OneTimePasswordField.HiddenInput name="code" />
+      </OneTimePasswordField.Root>,
+    );
+
+    const inputs = screen.getAllByRole<HTMLInputElement>('textbox', { hidden: false });
+    await user.click(inputs[0]!);
+    // `fireEvent` returns `false` when the default action is prevented
+    expect(fireEvent.keyDown(inputs[0]!, { key: 'v', ctrlKey: true })).toBe(true);
+    expect(fireEvent.keyDown(inputs[0]!, { key: 'v', metaKey: true })).toBe(true);
+    expect(document.activeElement).toBe(inputs[0]);
+
+    // AltGr is reported as Ctrl and Alt on Windows, and types a character
+    expect(fireEvent.keyDown(inputs[0]!, { key: 'v', ctrlKey: true, altKey: true })).toBe(false);
+    expect(document.activeElement).toBe(inputs[1]);
+  });
+
+  it('should not type the character of a keyboard shortcut', async () => {
+    render(
+      <OneTimePasswordField.Root validationType="alphanumeric" defaultValue="ab">
+        <OneTimePasswordField.Input />
+        <OneTimePasswordField.Input />
+        <OneTimePasswordField.Input />
+        <OneTimePasswordField.HiddenInput name="code" />
+      </OneTimePasswordField.Root>,
+    );
+
+    const inputs = screen.getAllByRole<HTMLInputElement>('textbox', { hidden: false });
+    await user.click(inputs[0]!);
+    inputs[0]!.setSelectionRange(1, 1);
+    fireEvent.keyDown(inputs[0]!, { key: 'v', ctrlKey: true });
+    expect(getInputValues(inputs)).toBe('a,b,');
+  });
+});
+
 describe('OneTimePasswordField.Root', () => {
   afterEach(cleanup);
 

@@ -303,6 +303,11 @@ const OneTimePasswordField = /* @__PURE__ */ React.forwardRef<
     // Update function *specifically* for event handlers.
     const dispatch = React.useCallback<Dispatcher>(
       (action) => {
+        // like native inputs, a read-only field can still be reset by its form
+        if (readOnly && !(action.type === 'CLEAR' && action.reason === 'Reset')) {
+          return;
+        }
+
         const value = latestValueRef.current;
         switch (action.type) {
           case 'SET_CHAR': {
@@ -389,7 +394,7 @@ const OneTimePasswordField = /* @__PURE__ */ React.forwardRef<
           case 'PASTE': {
             const { value: pastedValue } = action;
             const sanitizedValue = sanitizeValue(pastedValue);
-            if (!sanitizedValue) {
+            if (sanitizedValue.length === 0) {
               return;
             }
 
@@ -401,7 +406,7 @@ const OneTimePasswordField = /* @__PURE__ */ React.forwardRef<
           }
         }
       },
-      [collection, sanitizeValue, setValue, validation],
+      [collection, readOnly, sanitizeValue, setValue, validation],
     );
 
     // re-validate when the validation type changes
@@ -864,6 +869,12 @@ const OneTimePasswordFieldInput = /* @__PURE__ */ React.forwardRef<
                   }
                   // TODO: Handle left/right arrow keys in vertical writing mode
                   default: {
+                    // keyboard shortcuts, like Ctrl+V, don't enter their character.
+                    // AltGr does, and is reported as Ctrl+Alt on Windows.
+                    if ((event.ctrlKey || event.metaKey) && !event.altKey) {
+                      return;
+                    }
+
                     if (event.currentTarget.value === event.key) {
                       // if current value is same as the key press, no change event
                       // will fire. Focus the next input.
